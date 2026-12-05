@@ -1,0 +1,44 @@
+name: Snyk security scan
+
+on:
+  pull_request:
+  push:
+    branches: [ main ]
+  workflow_dispatch:
+
+jobs:
+  snyk:
+    runs-on: ubuntu-latest
+    env:
+      SNYK_TOKEN: ${{ secrets.SNYK_TOKEN }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install Snyk CLI
+        uses: snyk/actions/setup@master
+
+      # Main branch only: send a snapshot to Snyk so the team is
+      # alerted about new vulnerabilities after the code ships.
+      - name: Snyk monitor
+        if: github.ref == 'refs/heads/main'
+        run: >
+          snyk monitor
+          --org=${{ vars.SNYK_ORG }}
+          --project-name=nova-payments-api
+          --project-tags=team=payments
+          --project-business-criticality=critical
+
+      # Report-only until the team is ready: set the repository
+      # variable SNYK_BLOCKING to true to make these steps fail the build.
+      - name: Snyk Open Source test
+        continue-on-error: ${{ vars.SNYK_BLOCKING != 'true' }}
+        run: >
+          snyk test
+          --org=${{ vars.SNYK_ORG }}
+          --severity-threshold=high
+          --fail-on=upgradable
+
+      - name: Snyk Code test
+        if: ${{ !cancelled() }}
+        continue-on-error: ${{ vars.SNYK_BLOCKING != 'true' }}
+        run: snyk code test --org=${{ vars.SNYK_ORG }} --severity-threshold=high
